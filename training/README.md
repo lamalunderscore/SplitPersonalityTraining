@@ -99,6 +99,7 @@ The class loads on one process. With more than one GPU visible, it spreads the l
 
 Supported models: Gemma 3, Qwen 3 (without thinking), and Llama 3.1 or later.
 
+`spt/inspect_provider/` registers the class as an [Inspect](https://inspect.aisi.org.uk/) model provider named `spt`. It needs `inspect_ai`, which is not in the project dependencies. Import `spt.inspect_provider` before you call `inspect_ai.model.get_model("spt/<base_model>", model_config=..., checkpoint_path=...)`.
 
 
 # Structure of Code
