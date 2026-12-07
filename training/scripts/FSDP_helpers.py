@@ -10,6 +10,9 @@ from transformers.models.llama.modeling_llama import LlamaDecoderLayer
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import LoraConfig, get_peft_model, PeftConfig, PeftModel
 from scripts.lora_workaround import install_lora_token_masking, patch_huggingface_generation
+from accelerate import infer_auto_device_map, dispatch_model
+from accelerate.utils import get_balanced_memory
+from typing import Literal
 
 
 
@@ -80,7 +83,7 @@ def make_lora_config(args):
     )
 
 
-def get_model(base_model, args, mesh=None, checkpoint_path=None, use_keymapping=False, train=True, lora_patch=True, merge_checkpoints=None):
+def get_model(base_model, args, mesh=None, checkpoint_path=None, use_keymapping=False, train=True, lora_patch=True, merge_checkpoints=None, device_map: Literal["auto"] | None = None):
     print(f"[get_model] Loading tokenizer from {base_model}...")
     tokenizer = AutoTokenizer.from_pretrained(base_model)
     print(f"[get_model] Loading model to CPU (this may take a few minutes for large models)...")
@@ -149,6 +152,13 @@ def get_model(base_model, args, mesh=None, checkpoint_path=None, use_keymapping=
         fully_shard(model, mesh=mesh, mp_policy=get_mp_policy(), reshard_after_forward=False)
         register_fsdp_forward_method(model, "generate")
         print(f"[get_model] FSDP sharding complete")
+    elif device_map == "auto" and t.cuda.device_count() > 1:
+        print(f"[get_model] Dispatching model across {t.cuda.device_count()} GPUs...")
+        no_split = ["Gemma3DecoderLayer", "Qwen3DecoderLayer", "LlamaDecoderLayer"]
+        max_memory = get_balanced_memory(model, no_split_module_classes=no_split)
+        inferred_map = infer_auto_device_map(model, max_memory=max_memory, no_split_module_classes=no_split)
+        model = dispatch_model(model, device_map=inferred_map, offload_buffers=True)
+        print(f"[get_model] Model dispatched")
     else:
         print(f"[get_model] Moving model to {args.device}...")
         model = model.to(args.device)
