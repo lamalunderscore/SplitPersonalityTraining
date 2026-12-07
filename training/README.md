@@ -74,6 +74,32 @@ The default is that when you run train_lora.py LoRA adapters will be stored in c
 
 Then you can load them using get_model if you pass a checkpoint_path (just point get_model to one of the paths generated above)
 
+## Using a trained adapter
+
+The `SPT` class in `spt/` loads a base model with a trained adapter and generates with it. For an example, set the adapter path in `spt_example.py` and run it from this directory:
+
+    python spt_example.py
+
+```python
+from spt import SPT
+
+model = SPT("google/gemma-3-27b-it", model_config="cfg.json", checkpoint_path="checkpoints/<run_name>/step_<n>")
+outputs = model.generate(messages, generation_type="both", max_new_tokens=200)
+```
+
+`messages` is a list of conversations in the Hugging Face chat format. `generation_type` selects the turn to generate:
+
+1. "base": the main model answers. The adapter is off.
+2. "review": the split personality reviews the given conversation. The adapter is on after the split-personality token.
+3. "both": the main model answers, then the split personality reviews that answer.
+
+The class does not apply the training formatting. Use the values from the config the adapter was trained with: pass `intervention_prefix + intervention` as `intervention_string`, and wrap each system prompt as `system_tag + prompt + system_tag`. `spt_example.py` shows both. The class takes `elicitation_type` and `add_sp_token` from the config, so they must also match training.
+
+The class loads on one process. With more than one GPU visible, it spreads the layers across them (`get_model(..., device_map="auto")`). It does not use FSDP.
+
+Supported models: Gemma 3, Qwen 3 (without thinking), and Llama 3.1 or later.
+
+
 
 # Structure of Code
 In root there is a train script called train_lora.py. Running this starts a training run. I'll below show a tree of function calls to make structure clear.
